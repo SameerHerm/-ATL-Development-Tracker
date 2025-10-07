@@ -1,0 +1,347 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ATL Development Tracker</title>
+    
+    <!-- Tailwind CSS via CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- Leaflet.js CSS and JS via CDN -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+    
+    <style>
+        /* Custom styles for a cleaner UI */
+        body {
+            font-family: 'Inter', sans-serif;
+            --primary-accent: #22d3ee; /* cyan-400 */
+        }
+        @import url('https://rsms.me/inter/inter.css');
+
+        /* --- Animations --- */
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(-10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        @keyframes pulse {
+            0%, 100% { transform: scale(1); opacity: 1; }
+            50% { transform: scale(1.1); opacity: 0.8; }
+        }
+        .animate-fade-in {
+            animation: fadeIn 0.5s ease-out forwards;
+        }
+        .marker-under-construction .custom-marker-svg {
+            animation: pulse 2s infinite ease-in-out;
+        }
+
+        /* --- Custom UI Elements --- */
+        .custom-marker-svg {
+            filter: drop-shadow(0 4px 6px rgba(0,0,0,0.5));
+            transition: transform 0.2s ease-in-out;
+        }
+        .custom-marker-svg:hover {
+            transform: scale(1.2);
+        }
+
+        .sidebar-scroll::-webkit-scrollbar { width: 6px; }
+        .sidebar-scroll::-webkit-scrollbar-thumb { background-color: #475569; border-radius: 3px; } /* slate-600 */
+        .sidebar-scroll::-webkit-scrollbar-track { background-color: #1e293b; } /* slate-800 */
+
+        /* Custom Checkbox */
+        .custom-checkbox {
+            -webkit-appearance: none;
+            appearance: none;
+            background-color: #334155; /* slate-700 */
+            border: 1px solid #475569; /* slate-600 */
+            width: 1.25rem;
+            height: 1.25rem;
+            border-radius: 0.25rem;
+            display: inline-grid;
+            place-content: center;
+            transition: background-color 0.2s ease, border-color 0.2s ease;
+        }
+        .custom-checkbox::before {
+            content: "";
+            width: 0.75rem;
+            height: 0.75rem;
+            transform: scale(0);
+            transition: transform 0.1s ease-in-out;
+            box-shadow: inset 1em 1em var(--primary-accent);
+            clip-path: polygon(14% 44%, 0 65%, 50% 100%, 100% 16%, 80% 0%, 43% 62%);
+        }
+        .custom-checkbox:checked {
+            border-color: var(--primary-accent);
+            background-color: #0f172a; /* slate-900 */
+        }
+        .custom-checkbox:checked::before {
+            transform: scale(1);
+        }
+        .custom-checkbox:focus {
+            outline: 2px solid var(--primary-accent);
+            outline-offset: 2px;
+        }
+    </style>
+</head>
+<body class="bg-slate-200 text-slate-800 antialiased">
+    <div id="app" class="h-screen w-screen flex flex-col opacity-0">
+        <!-- Header -->
+        <header class="bg-white/80 backdrop-blur-sm shadow-md border-b border-slate-200 z-30 px-4 py-3 sm:px-6 flex items-center justify-between flex-shrink-0">
+            <div class="flex items-center space-x-3">
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-8 w-8 text-cyan-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path>
+                    <circle cx="12" cy="10" r="3"></circle>
+                </svg>
+                <h1 class="text-2xl sm:text-3xl font-bold text-slate-800 tracking-tight">ATL Development Tracker</h1>
+            </div>
+             <button id="sidebar-toggle" class="p-2 rounded-md hover:bg-slate-200 focus:outline-none focus:ring-2 focus:ring-cyan-500">
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6 text-slate-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h7" />
+                </svg>
+            </button>
+        </header>
+
+        <div class="flex flex-1 overflow-hidden">
+            <!-- Sidebar -->
+            <aside id="sidebar" class="absolute lg:relative inset-y-0 left-0 bg-slate-900 text-slate-300 w-72 sm:w-80 z-20 transform -translate-x-full lg:translate-x-0 transition-transform duration-300 ease-in-out">
+                <div class="p-6 h-full flex flex-col">
+                    <h2 class="text-2xl font-semibold border-b border-slate-700 pb-4 mb-6 text-white">Filters</h2>
+                    <div class="flex-grow overflow-y-auto sidebar-scroll pr-3 -mr-3 space-y-4">
+                        <!-- Search Bar -->
+                        <div class="mb-4">
+                            <label for="search-input" class="sr-only">Search Projects</label>
+                            <div class="relative">
+                                <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+                                    <svg class="h-5 w-5 text-slate-500" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor">
+                                        <path fill-rule="evenodd" d="M8 4a4 4 0 100 8 4 4 0 000-8zM2 8a6 6 0 1110.89 3.476l4.817 4.817a1 1 0 01-1.414 1.414l-4.816-4.816A6 6 0 012 8z" clip-rule="evenodd" />
+                                    </svg>
+                                </div>
+                                <input type="search" id="search-input" placeholder="Search by project name..." class="w-full bg-slate-800 border border-slate-700 rounded-md py-2 pl-10 pr-4 text-slate-300 placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-cyan-500 focus:border-cyan-500 transition">
+                            </div>
+                        </div>
+
+                        <!-- Project Type Filter -->
+                        <fieldset>
+                            <legend class="text-lg font-semibold text-cyan-400 mb-3">Project Type</legend>
+                            <div id="type-filters" class="space-y-1">
+                                <label class="flex items-center space-x-3 cursor-pointer p-2 rounded-md transition-colors hover:bg-slate-800"><input type="checkbox" value="Residential" class="custom-checkbox"><span>Residential</span></label>
+                                <label class="flex items-center space-x-3 cursor-pointer p-2 rounded-md transition-colors hover:bg-slate-800"><input type="checkbox" value="Commercial" class="custom-checkbox"><span>Commercial</span></label>
+                                <label class="flex items-center space-x-3 cursor-pointer p-2 rounded-md transition-colors hover:bg-slate-800"><input type="checkbox" value="Infrastructure" class="custom-checkbox"><span>Infrastructure</span></label>
+                                <label class="flex items-center space-x-3 cursor-pointer p-2 rounded-md transition-colors hover:bg-slate-800"><input type="checkbox" value="Zoning" class="custom-checkbox"><span>Zoning</span></label>
+                            </div>
+                        </fieldset>
+
+                        <!-- Status Filter -->
+                        <fieldset>
+                            <legend class="text-lg font-semibold text-cyan-400 mb-3">Status</legend>
+                            <div id="status-filters" class="space-y-1">
+                                <label class="flex items-center space-x-3 cursor-pointer p-2 rounded-md transition-colors hover:bg-slate-800"><input type="checkbox" value="Proposed" class="custom-checkbox"><span>Proposed</span></label>
+                                <label class="flex items-center space-x-3 cursor-pointer p-2 rounded-md transition-colors hover:bg-slate-800"><input type="checkbox" value="Under Construction" class="custom-checkbox"><span>Under Construction</span></label>
+                                <label class="flex items-center space-x-3 cursor-pointer p-2 rounded-md transition-colors hover:bg-slate-800"><input type="checkbox" value="Completed" class="custom-checkbox"><span>Completed</span></label>
+                            </div>
+                        </fieldset>
+                    </div>
+
+                    <!-- Clear Filters Button -->
+                    <div class="mt- auto pt-6 border-t border-slate-700 flex-shrink-0">
+                        <button id="clear-filters-btn" class="w-full bg-cyan-500 text-white font-bold py-2.5 px-4 rounded-md hover:bg-cyan-600 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-offset-slate-900 focus:ring-cyan-500 transition duration-200 ease-in-out">
+                            Show All Projects
+                        </button>
+                    </div>
+                </div>
+            </aside>
+            
+            <div id="sidebar-overlay" class="fixed inset-0 bg-black bg-opacity-60 z-10 hidden lg:hidden"></div>
+
+            <!-- Main Content -->
+            <main class="flex-1 relative">
+                <div id="map" class="h-full w-full"></div>
+                <footer class="absolute bottom-2 right-3 text-xs text-white bg-black/50 px-2 py-1 rounded z-[1000] pointer-events-none">
+                    Created by a World-Class Senior Frontend Engineer
+                </footer>
+
+                <!-- Details Panel -->
+                <div id="details-panel" class="absolute top-0 right-0 h-full w-96 max-w-full bg-slate-900 text-slate-300 shadow-2xl z-[1001] transform translate-x-full transition-transform duration-300 ease-in-out">
+                    <div class="h-full flex flex-col">
+                        <div class="p-6 flex items-start justify-between border-b border-slate-700 flex-shrink-0">
+                            <div class="pr-4">
+                                <h3 id="details-name" class="text-2xl font-bold text-white"></h3>
+                                <p id="details-status-badge" class="mt-1"></p>
+                            </div>
+                            <button id="close-details-btn" class="p-2 text-slate-400 hover:text-white hover:bg-slate-700 rounded-full focus:outline-none focus:ring-2 focus:ring-cyan-500">
+                                <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+                                </svg>
+                            </button>
+                        </div>
+                        <div class="p-6 flex-grow overflow-y-auto sidebar-scroll space-y-4">
+                            <div>
+                                <h4 class="font-semibold text-cyan-400">Project Type</h4>
+                                <p id="details-type" class="text-slate-400 mt-1"></p>
+                            </div>
+                            <div>
+                                <h4 class="font-semibold text-cyan-400">Est. Completion</h4>
+                                <p id="details-completion" class="text-slate-400 mt-1"></p>
+                            </div>
+                             <div>
+                                <h4 class="font-semibold text-cyan-400">Description</h4>
+                                <p id="details-description" class="text-slate-400 mt-1"></p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </main>
+        </div>
+    </div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            // --- DATA ---
+            const projects = [
+              // Atlanta Core
+              { id: 1, name: 'Midtown Union High-Rise', lat: 33.7853, lng: -84.3879, type: 'Residential', status: 'Under Construction', description: 'A 32-story residential tower with retail space on the ground floor.', completionDate: 'Q4 2026' },
+              { id: 2, name: 'The Stitch Project', lat: 33.7604, lng: -84.3861, type: 'Infrastructure', status: 'Proposed', description: 'A proposed cap over the I-75/I-85 Connector downtown to create a new 14-acre park.', completionDate: 'TBD' },
+              { id: 3, name: 'Centennial Yards South', lat: 33.7533, lng: -84.3962, type: 'Commercial', status: 'Under Construction', description: 'Massive mixed-use development with entertainment venues, retail, and office space near State Farm Arena.', completionDate: 'Phase 1 - Q2 2027' },
+              { id: 4, name: 'Buckhead Village Zoning Update', lat: 33.8407, lng: -84.3826, type: 'Zoning', status: 'Proposed', description: 'Proposed zoning changes to allow for increased density and pedestrian-friendly development.', completionDate: 'N/A' },
+              { id: 5, name: 'Eastside BeltLine Trail Extension', lat: 33.7547, lng: -84.3644, type: 'Infrastructure', status: 'Completed', description: 'Extension of the popular multi-use trail connecting Inman Park to Reynoldstown.', completionDate: 'Q1 2025' },
+              { id: 6, name: '1200 Peachtree Office Tower', lat: 33.7870, lng: -84.3848, type: 'Commercial', status: 'Completed', description: 'A 25-story office building in Midtown, now fully leased.', completionDate: 'Q3 2024' },
+              { id: 7, name: 'Westside Park Phase II', lat: 33.7770, lng: -84.4400, type: 'Infrastructure', status: 'Proposed', description: 'Expansion of Atlanta\'s largest park, including new trails and recreational facilities.', completionDate: 'TBD' },
+              { id: 8, name: 'South Dwntn Redevelopment', lat: 33.7480, lng: -84.3930, type: 'Commercial', status: 'Under Construction', description: 'Revitalization of historic buildings on Hotel Row and Broad Street for new retail and office space.', completionDate: 'Q3 2026' },
+              { id: 9, 'name': 'O4W Apartment Complex', lat: 33.7620, lng: -84.3680, type: 'Residential', status: 'Completed', description: 'A 250-unit luxury apartment building in the Old Fourth Ward.', completionDate: 'Q2 2024' },
+              // Greater Atlanta Area
+              { id: 10, name: 'Avalon Expansion Phase 3', lat: 34.0689, lng: -84.2785, type: 'Commercial', status: 'Proposed', description: 'Addition of new retail, office, and a boutique hotel to the existing Avalon development in Alpharetta.', completionDate: 'Q1 2028' },
+              { id: 11, name: 'Athens Innovation Hub', lat: 33.9558, lng: -83.3773, type: 'Commercial', status: 'Under Construction', description: 'A new tech and research park near the UGA campus, fostering collaboration between the university and private sector.', completionDate: 'Q3 2026' },
+              { id: 12, name: 'Griffin-Spalding Reservoir Project', lat: 33.2465, lng: -84.2638, type: 'Infrastructure', status: 'Completed', description: 'A new regional water reservoir to support future growth and provide drought resilience.', completionDate: 'Q4 2024' },
+              { id: 13, name: 'Dallas Highway Widening', lat: 33.9174, lng: -84.8437, type: 'Infrastructure', status: 'Under Construction', description: 'Widening of SR 120 to improve traffic flow between Dallas and Marietta.', completionDate: 'Q2 2027' },
+              { id: 14, name: 'Alpharetta Downtown Residential', lat: 34.0754, lng: -84.2941, type: 'Residential', status: 'Completed', description: 'A 150-unit townhome community in downtown Alpharetta.', completionDate: 'Q1 2024' },
+              { id: 15, name: 'Historic Griffin Hotel Restoration', lat: 33.2490, lng: -84.2663, type: 'Zoning', status: 'Proposed', description: 'Zoning variance request to restore and convert the historic Griffin Hotel into a mixed-use residential and retail space.', completionDate: 'N/A' }
+            ];
+
+            const typeColors = {
+                'Residential': '#38bdf8', // sky-400
+                'Commercial': '#34d399', // emerald-400
+                'Infrastructure': '#fb923c', // orange-400
+                'Zoning': '#a78bfa', // violet-400
+            };
+
+            // --- DOM ELEMENTS ---
+            const appContainer = document.getElementById('app');
+            const sidebar = document.getElementById('sidebar');
+            const sidebarOverlay = document.getElementById('sidebar-overlay');
+            const sidebarToggle = document.getElementById('sidebar-toggle');
+            const searchInput = document.getElementById('search-input');
+            const typeCheckboxes = document.querySelectorAll('#type-filters input[type="checkbox"]');
+            const statusCheckboxes = document.querySelectorAll('#status-filters input[type="checkbox"]');
+            const clearFiltersBtn = document.getElementById('clear-filters-btn');
+            const detailsPanel = document.getElementById('details-panel');
+            const closeDetailsBtn = document.getElementById('close-details-btn');
+            const detailsName = document.getElementById('details-name');
+            const detailsStatusBadge = document.getElementById('details-status-badge');
+            const detailsType = document.getElementById('details-type');
+            const detailsCompletion = document.getElementById('details-completion');
+            const detailsDescription = document.getElementById('details-description');
+            
+            // --- MAP INITIALIZATION ---
+            const map = L.map('map', { zoomControl: false }).setView([33.80, -84.10], 9);
+            L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+                attribution: '&copy; <a href="https://www.esri.com">Esri</a> &mdash; Source: Esri, i-cubed, USDA, USGS, AEX, GeoEye, Getmapping, Aerogrid, IGN, IGP, UPR-EGP, and the GIS User Community',
+                maxZoom: 19
+            }).addTo(map);
+            L.control.zoom({ position: 'bottomright' }).addTo(map);
+            
+            const markersLayer = L.layerGroup().addTo(map);
+
+            // --- HELPER FUNCTIONS ---
+            const getMarkerSvg = (color) => `
+                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" class="custom-marker-svg w-8 h-8">
+                    <path d="M16 0C9.37 0 4 5.37 4 12c0 8 12 20 12 20s12-12 12-8c0-6.63-5.37-12-12-12z" fill="${color}"/>
+                    <circle cx="16" cy="12" r="4" fill="white" fill-opacity="0.9"/>
+                </svg>`;
+            
+            // --- CORE LOGIC ---
+            function updateMap() {
+                markersLayer.clearLayers();
+
+                const selectedTypes = Array.from(typeCheckboxes).filter(cb => cb.checked).map(cb => cb.value);
+                const selectedStatuses = Array.from(statusCheckboxes).filter(cb => cb.checked).map(cb => cb.value);
+                const searchTerm = searchInput.value.trim().toLowerCase();
+                
+                const filteredProjects = projects.filter(project => {
+                    const typeMatch = selectedTypes.length === 0 || selectedTypes.includes(project.type);
+                    const statusMatch = selectedStatuses.length === 0 || selectedStatuses.includes(project.status);
+                    const searchMatch = project.name.toLowerCase().includes(searchTerm);
+                    return typeMatch && statusMatch && searchMatch;
+                });
+
+                filteredProjects.forEach(project => {
+                    const iconColor = typeColors[project.type] || '#6b7280'; // Default gray
+                    const isUnderConstruction = project.status === 'Under Construction';
+                    
+                    const icon = L.divIcon({
+                        html: getMarkerSvg(iconColor),
+                        className: isUnderConstruction ? 'marker-under-construction' : '',
+                        iconSize: [32, 32],
+                        iconAnchor: [16, 32],
+                        popupAnchor: [0, -32]
+                    });
+
+                    const marker = L.marker([project.lat, project.lng], { icon: icon });
+                    marker.on('click', () => showDetailsPanel(project));
+                    marker.addTo(markersLayer);
+                });
+            }
+
+            function showDetailsPanel(project) {
+                const statusBadgeClass = project.status === 'Completed' ? 'bg-emerald-500/20 text-emerald-300' 
+                        : project.status === 'Under Construction' ? 'bg-amber-500/20 text-amber-300' 
+                        : 'bg-sky-500/20 text-sky-300';
+                
+                detailsName.textContent = project.name;
+                detailsStatusBadge.innerHTML = `<span class="font-semibold px-2 py-1 text-xs rounded-full ${statusBadgeClass}">${project.status}</span>`;
+                detailsType.textContent = project.type;
+                detailsCompletion.textContent = project.completionDate;
+                detailsDescription.textContent = project.description;
+
+                detailsPanel.classList.remove('translate-x-full');
+            }
+
+            function hideDetailsPanel() {
+                detailsPanel.classList.add('translate-x-full');
+            }
+
+            function clearAllFilters() {
+                searchInput.value = '';
+                typeCheckboxes.forEach(cb => cb.checked = false);
+                statusCheckboxes.forEach(cb => cb.checked = false);
+                updateMap();
+            }
+
+            // --- EVENT LISTENERS ---
+            searchInput.addEventListener('input', updateMap);
+            typeCheckboxes.forEach(cb => cb.addEventListener('change', updateMap));
+            statusCheckboxes.forEach(cb => cb.addEventListener('change', updateMap));
+            clearFiltersBtn.addEventListener('click', clearAllFilters);
+            closeDetailsBtn.addEventListener('click', hideDetailsPanel);
+            
+            function toggleSidebar() {
+                sidebar.classList.toggle('-translate-x-full');
+                
+                if (window.innerWidth < 1024) { // lg breakpoint
+                    sidebarOverlay.classList.toggle('hidden', sidebar.classList.contains('-translate-x-full'));
+                }
+            }
+
+            sidebarToggle.addEventListener('click', toggleSidebar);
+            sidebarOverlay.addEventListener('click', toggleSidebar);
+
+            // --- INITIAL LOAD ---
+            updateMap();
+            setTimeout(() => {
+                appContainer.classList.remove('opacity-0');
+                appContainer.classList.add('animate-fade-in');
+            }, 100);
+        });
+    </script>
+</body>
+</html>
